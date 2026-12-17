@@ -1,0 +1,29 @@
+# Browser MCP — portable configuration.
+#
+# All paths are computed at load time with DSH's `!!js` expressions instead of
+# hard-coded absolute paths. The anchor is `@local/dsh-browser-mcp/icon`:
+# createRequire(baseUrl).resolve(...) gives <bundleDir>/icon.svg, so three
+# dirname() calls climb to <pluginRoot>, where the sibling server/ folder lives.
+# `process.execPath` is DSH's own executable; ELECTRON_RUN_AS_NODE makes it run
+# as plain Node, so no DSH runtime node.exe path is baked in.
+- insert:
+    - id: browser-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: browser
+        transport: stdio
+        command: !!js process.execPath
+        args:
+          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-browser-mcp/icon')))), 'server', 'src', 'index.js')"
+        cwd: !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-browser-mcp/icon')))), 'server')"
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+          BROWSER_MCP_CONFIG: !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-browser-mcp/icon')))), 'server', 'config.json')"
+        failOnStartupError: false
+        startupTimeoutMs: 30000
+        toolCallTimeoutMs: 120000
+        reconnect:
+          enabled: true
+          initialDelayMs: 500
+          maxDelayMs: 30000
+          maxAttempts: 10

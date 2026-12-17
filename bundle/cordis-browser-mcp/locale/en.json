@@ -1,0 +1,5 @@
+{
+  "title": "Browser MCP (Persistent)",
+  "description": "Adds persistent browser automation tools (mcp__browser__*): open pages, read text/HTML, click/fill/select, screenshot, search and more, with cookie/session state kept on disk. The MCP server runs locally as a DSH-managed process. Risks: browser_evaluate can execute arbitrary page JavaScript; local/private network is blocked by default. See the bundle README for configuration.",
+  "detail": "docs/DETAIL.md"
+}

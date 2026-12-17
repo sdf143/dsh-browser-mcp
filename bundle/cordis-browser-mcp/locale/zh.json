@@ -1,0 +1,5 @@
+{
+  "title": "浏览器 MCP（常驻）",
+  "description": "为 DSH 增加常驻浏览器自动化工具（mcp__browser__*）：打开网页、读取正文/HTML、点击/填写/选择、截图、搜索等，会话与 Cookie 状态持久化到本地磁盘。MCP 服务由 DSH 作为本地子进程托管。注意：browser_evaluate 可执行页面内任意 JS；默认阻止本地/私网地址。配置见插件 README。",
+  "detail": "docs/DETAIL.zh.md"
+}

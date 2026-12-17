@@ -1,0 +1,12 @@
+# Dependencies (installed locally with pnpm/npm; pnpm links are machine-specific)
+node_modules/
+
+# Runtime data: cookies / localStorage / screenshots / captured page text.
+# Treat everything below as private. Never commit it.
+server/state/
+server/output/
+
+# Logs and OS junk
+*.log
+.DS_Store
+Thumbs.db
