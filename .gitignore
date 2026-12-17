@@ -1,4 +1,4 @@
-# Dependencies (installed locally with pnpm/npm; pnpm links are machine-specific)
+# Dependencies (install per machine; never copy node_modules between computers)
 node_modules/
 
 # Runtime data: cookies / localStorage / screenshots / captured page text.
@@ -11,13 +11,6 @@ server/output/
 .DS_Store
 Thumbs.db
 
-# Private material moved in from the old workspace root (git repo layout):
-# backup of pre-rewrite bundle config/docs and old test cookies, screenshots and captures.
-.dsh-browser-mcp-private-backup/
-
-# Local memsearch memory (personal notes, may contain sensitive content).
-.memsearch/
-
-# Release archives / build output
-dist/
-*.zip
+# Local environment files (keep real credentials out of the repository)
+.env
+.env.*

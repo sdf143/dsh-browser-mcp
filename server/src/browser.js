@@ -3,6 +3,7 @@
 // process across all MCP tool calls, keeping sessions alive between calls.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
@@ -10,42 +11,73 @@ import { hostAllowed, createHostResolver, normalizeHost } from './net-guard.js';
 
 const PERSIST_DEBOUNCE_MS = 800;
 
-const CHROME_CANDIDATES = [
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/microsoft-edge'
-];
+/**
+ * Build the browser executable search list for the current platform. Kept
+ * pure and exported so path detection can be tested for every supported OS
+ * without actually running on that OS.
+ */
+export function executableCandidates(config = {}, options = {}) {
+  const env = options.env || process.env;
+  const platform = options.platform || process.platform;
+  const home = options.homeDir || os.homedir();
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const candidates = [];
+  const add = (value) => {
+    if (typeof value !== 'string') return;
+    const trimmed = value.trim();
+    if (trimmed && !candidates.includes(trimmed)) candidates.push(trimmed);
+  };
 
-function localAppData() {
-  return process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Local');
+  // An explicit path always wins, even if it points to a non-standard install.
+  add(config.executablePath);
+
+  if (platform === 'win32') {
+    const local = env.LOCALAPPDATA || p.join(env.USERPROFILE || home, 'AppData', 'Local');
+    const roots = [
+      env.ProgramFiles || 'C:\\Program Files',
+      env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
+      local
+    ];
+    for (const root of roots) {
+      add(p.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+      add(p.join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+    }
+  } else if (platform === 'darwin') {
+    for (const base of ['/Applications', p.join(home, 'Applications')]) {
+      add(p.join(base, 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome'));
+      add(p.join(base, 'Microsoft Edge.app', 'Contents', 'MacOS', 'Microsoft Edge'));
+      add(p.join(base, 'Chromium.app', 'Contents', 'MacOS', 'Chromium'));
+    }
+  } else {
+    for (const bin of [
+      '/usr/bin/google-chrome',
+      '/usr/bin/google-chrome-stable',
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/microsoft-edge',
+      '/usr/bin/microsoft-edge-stable',
+      '/snap/bin/chromium',
+      '/opt/google/chrome/chrome'
+    ]) add(bin);
+  }
+  return candidates;
 }
 
-function resolveExecutable(config) {
-  if (config.executablePath && fs.existsSync(config.executablePath)) return config.executablePath;
-  const home = localAppData();
-  const extra = [
-    path.join(home, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-    path.join(home, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
-  ];
-  // Fall back to a browser bundled by Playwright if someone installs one later.
-  const cache = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(home, 'ms-playwright');
-  const bundled = ['chrome', 'chromium', 'msedge'].flatMap((name) => [
-    path.join(cache, `${name}-chrome-linux`, 'chrome'),
-    path.join(cache, `${name}-linux`, 'chrome-linux', 'chrome')
-  ]);
-  for (const p of [...CHROME_CANDIDATES, ...extra, ...bundled]) {
-    if (fs.existsSync(p)) return p;
+/**
+ * Return the first browser executable that actually exists on disk, or null.
+ * The Playwright fallback is also existence-checked: its registry may return
+ * a default path even when that browser was never downloaded.
+ */
+export function resolveExecutable(config = {}, options = {}) {
+  const exists = options.existsSync || fs.existsSync;
+  for (const candidate of executableCandidates(config, options)) {
+    if (exists(candidate)) return candidate;
   }
-  // Last resort: let playwright-core find its own browser if installed.
-  try { return chromium.executablePath() || null; } catch { return null; }
+  let bundled = options.bundledExecutablePath;
+  if (bundled === undefined) {
+    try { bundled = chromium.executablePath(); } catch { bundled = null; }
+  }
+  return typeof bundled === 'string' && bundled && exists(bundled) ? bundled : null;
 }
 
 /**
@@ -93,6 +125,10 @@ export class BrowserManager {
   constructor(cfg) {
     this.cfg = cfg;
     this.executablePath = resolveExecutable(cfg);
+    const configured = typeof cfg.executablePath === 'string' ? cfg.executablePath.trim() : '';
+    if (configured && !fs.existsSync(configured)) {
+      process.stderr.write(`[browser-mcp] configured executablePath not found: ${configured}; using ${this.executablePath || 'no auto-detected browser'}\n`);
+    }
     this.browser = null;
     this.sessions = new Map(); // sessionId -> { context, page, stateFile, persistChain, closed }
     this.persistTimers = new Map(); // sessionId -> debounce timer

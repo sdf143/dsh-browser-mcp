@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { stateFileName, resolveScreenshotPath } from '../src/browser.js';
+import { stateFileName, resolveScreenshotPath, executableCandidates, resolveExecutable } from '../src/browser.js';
 
 test('stateFileName keeps plain ids and never collides on escaped ids', () => {
   assert.equal(stateFileName('default'), 'default.json');
@@ -33,4 +33,70 @@ test('resolveScreenshotPath keeps files inside the output directory', () => {
   const weird = resolveScreenshotPath(dir, 'a<b>c:d"e|f?g*h.png', 'default');
   assert.equal(path.dirname(weird), dir);
   assert.equal(weird.endsWith('.png'), true);
+});
+
+test('executableCandidates covers standard Chrome/Edge installs on every platform', () => {
+  const windows = executableCandidates(
+    { executablePath: ' D:\\Tools\\chrome.exe ' },
+    {
+      platform: 'win32',
+      homeDir: 'D:\\Home',
+      env: {
+        ProgramFiles: 'D:\\Apps',
+        'ProgramFiles(x86)': 'D:\\Apps32',
+        LOCALAPPDATA: 'D:\\Local'
+      }
+    }
+  );
+  assert.equal(windows[0], 'D:\\Tools\\chrome.exe');
+  assert.ok(windows.includes(path.win32.join('D:\\Apps', 'Google', 'Chrome', 'Application', 'chrome.exe')));
+  assert.ok(windows.includes(path.win32.join('D:\\Apps32', 'Microsoft', 'Edge', 'Application', 'msedge.exe')));
+  assert.ok(windows.includes(path.win32.join('D:\\Local', 'Google', 'Chrome', 'Application', 'chrome.exe')));
+  assert.equal(windows.some((p) => p.startsWith('/')), false);
+
+  const mac = executableCandidates(
+    {},
+    { platform: 'darwin', homeDir: '/Users/alice', env: {} }
+  );
+  assert.ok(mac.includes('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'));
+  assert.ok(mac.includes('/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'));
+  assert.ok(mac.includes('/Users/alice/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'));
+
+  const linux = executableCandidates(
+    {},
+    { platform: 'linux', homeDir: '/home/alice', env: {} }
+  );
+  assert.ok(linux.includes('/usr/bin/google-chrome'));
+  assert.ok(linux.includes('/usr/bin/microsoft-edge-stable'));
+  assert.ok(linux.includes('/snap/bin/chromium'));
+});
+
+test('resolveExecutable ignores missing configured and Playwright paths', () => {
+  const options = {
+    platform: 'linux',
+    homeDir: '/home/alice',
+    env: {},
+    bundledExecutablePath: '/not-downloaded/chrome'
+  };
+  assert.equal(
+    resolveExecutable(
+      { executablePath: '/missing/chrome' },
+      { ...options, existsSync: (p) => p === '/usr/bin/chromium' }
+    ),
+    '/usr/bin/chromium'
+  );
+  assert.equal(
+    resolveExecutable(
+      {},
+      { ...options, existsSync: (p) => p === '/not-downloaded/chrome', bundledExecutablePath: '/not-downloaded/chrome' }
+    ),
+    '/not-downloaded/chrome'
+  );
+  assert.equal(
+    resolveExecutable(
+      {},
+      { ...options, existsSync: () => false, bundledExecutablePath: '/not-downloaded/chrome' }
+    ),
+    null
+  );
 });

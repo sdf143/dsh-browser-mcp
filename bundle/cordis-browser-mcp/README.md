@@ -6,7 +6,7 @@ MCP server in the sibling `server/` folder of this repository. Tools are exposed
 
 The server lives in `<repo>/server/` — this bundle directory is only the registration entry
 (`<repo>/bundle/cordis-browser-mcp/`). Keep the repository layout intact and install the server's
-dependencies once per machine (`cd server && pnpm install`, or `npm install`). Do not copy
+dependencies once per machine (`cd server && npm ci`). Do not copy
 `node_modules` between machines.
 
 ## Tools (23)

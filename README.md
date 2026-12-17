@@ -4,8 +4,8 @@
 
 - 一个浏览器进程常驻，跨工具调用复用；每个 `session` 是独立的标签页/浏览器上下文（独立 Cookie）。
 - Cookie / localStorage 自动保存到磁盘，DSH 退出、插件重载或下次启动后仍然有效（"登录一次，下次还在"）。
-- 通过 DSH 官方 `@deepseek-ai/dsh-mcp-client` 以 stdio 方式接入，**不需要额外安装任何 DSH 插件**，也不需要下载 Playwright 浏览器（直接使用本机已装的 Chrome/Edge）。
-- 纯本地运行，不经过任何第三方服务器；无遥测、无外联。
+- 通过 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 以 stdio 方式接入，无需额外第三方插件，也不需要下载 Playwright 浏览器（直接使用本机已装的 Chrome/Edge）。
+- 服务在本机运行、无遥测；只会访问你指定打开的网站，依赖安装时由 npm 访问软件源。
 
 > 当前版本：**1.2.0**（见 [CHANGELOG](#更新记录)）。
 
@@ -61,7 +61,7 @@ DSH 桌面端
                            └─ 每个 session 一个 BrowserContext + Page
 ```
 
-- **路径全部在加载时计算**：`cordis.patch.yml` 用 `createRequire(baseUrl).resolve('@local/dsh-browser-mcp/icon')` 定位 bundle 目录，再向上三级得到插件根目录，因此仓库放在任何路径（包括中文路径）都能用；`command` 用 DSH 自己的可执行文件 + `ELECTRON_RUN_AS_NODE=1`，不需要单独找 node。
+- **路径全部在加载时计算**：`cordis.patch.yml` 用 `createRequire(baseUrl).resolve('@local/dsh-browser-mcp/icon')` 定位 bundle 目录，再向上三级得到插件根目录，因此仓库放在任何路径（包括中文和空格路径）都能用；`command` 用 DSH 自己的可执行文件 + `ELECTRON_RUN_AS_NODE=1`，不需要单独找 node。
 - **一个浏览器进程**由所有会话共享；每个会话一个独立 context（独立 Cookie）。
 - **状态自动持久化**：页面动作之后 800ms 防抖保存；`browser_close`、服务关闭、stdin 结束（DSH 退出 / 插件重载）时都会保存。写入是"临时文件 + 原子改名"，损坏的状态文件会被重命名为 `.corrupt-<时间戳>` 并忽略。
 - **服务生命周期**：DSH 结束 MCP 连接时会关闭子进程的 stdin；服务监听 `stdin end/close`、`transport close`、`SIGINT/SIGTERM/SIGHUP`，在 DSH 升级到强杀之前完成保存并关闭浏览器（实测 `client.close()` 约 0.1s 返回，无残留 Chrome 进程）。
@@ -85,7 +85,7 @@ dsh-browser-mcp/
 │  ├─ scripts/smoke.mjs           # 真浏览器冒烟 + 重启后 Cookie 仍在的回归验证
 │  ├─ scripts/check-js-expr.mjs   # 校验 patch 里的 !!js 表达式
 │  ├─ test/*.test.js              # 单元测试 + 请求守卫集成测试
-│  └─ package.json, pnpm-lock.yaml
+│  └─ package.json, package-lock.json
 ├─ README.md, LICENSE (MIT), .gitignore
 ```
 
@@ -97,23 +97,23 @@ dsh-browser-mcp/
 
 ### 环境要求
 
-- 一台装有 **Chrome 或 Edge** 的电脑（Windows / macOS / Linux 均可；自动在常见路径查找，找不到时在配置里填 `executablePath`）。
+- 一台装有 **Chrome 或 Edge** 的电脑（已内置 Windows / macOS / Linux 的常见安装路径探测；找不到时在配置里填 `executablePath`）。
 - **Node.js ≥ 20**（用于在 `server/` 里安装依赖；不需要全局装 Playwright）。
 - **DeepSeek Harness 0.3.x**（bundle 的 `engines.dsh` 为 `^0.3.0-rc.3`；本插件在 0.3.0-rc.3 上开发测试）。
-- 包管理器：`pnpm` 或 `npm` 任选其一。
+- 包管理器：npm（随 Node.js 安装；仓库只维护一份 `package-lock.json`）。
 
 ### 步骤
 
-1. **获取代码**：`git clone <你的仓库地址> dsh-browser-mcp`（或下载 ZIP 解压到任意目录，路径可以含中文和空格）。
+1. **获取代码**：`git clone https://github.com/sdf143/dsh-browser-mcp.git`（或下载 ZIP 解压到任意目录，路径可以含中文和空格）。
 
 2. **安装服务端依赖**（只需一次，需要联网）：
 
    ```bash
    cd dsh-browser-mcp/server
-   pnpm install        # 或：npm install
+   npm ci
    ```
 
-   仓库**不包含** `node_modules`：pnpm 在 Windows 上生成的是指向原机器绝对路径的联接（junction），拷到别的电脑必然失效，所以每台机器都要自己装一次。
+   `npm ci` 会严格按照 `package-lock.json` 安装，适合新电脑和可复现构建。若你主动修改了依赖，用 `npm install` 更新依赖并提交新的 lockfile。仓库**不包含** `node_modules`：依赖目录可能包含指向原机器的绝对路径，不能直接拷到别的电脑，每台机器都要自己装一次。
 
 3. **在 DSH 中安装 bundle**：让 DSH 的助手调用插件管理工具，`target` 指向本仓库里 `bundle/cordis-browser-mcp` 的**绝对路径**：
 
@@ -133,9 +133,19 @@ dsh-browser-mcp/
    npm run smoke       # 真浏览器打开 example.com，验证截图与 Cookie 跨重启持久化（需要网络）
    ```
 
+### 换一台电脑能直接用吗？
+
+代码与 bundle 配置不包含机器专属路径，也没有把依赖或登录态打进仓库。换机器后按上面步骤重新 `npm ci` 和安装 bundle 即可。
+
+**1.2.0 发布前实际验证（2026-12-17）**：
+
+- Windows 上把整个项目全新复制到含中文和空格的另一个目录，执行正常的 `npm ci`（96 个包），`npm test` 12/12、`check-js-expr` 4/4、`selfcheck` 23 个工具、`smoke` 真实浏览器与 Cookie 跨重启全部通过；不依赖原项目目录或原 DSH profile。
+- 用 DSH 自带的 `DSH NEXT.exe`（`ELECTRON_RUN_AS_NODE=1`，内嵌 Node v24.22.3）启动搬迁后的服务，`ping`、打开页面、读取正文、关闭会话均成功；命令行测试另用系统 Node v26.15.0 / npm 11.21.3。
+- 浏览器探测逻辑已通过 Windows / macOS / Linux 路径候选的单元测试，但**没有在真实 macOS 或 Linux 主机上运行过**。如果在那些系统上找不到浏览器，请在 `server/config.json` 的 `executablePath` 填写实际可执行文件路径。
+
 ### 更新 / 卸载
 
-- 更新：`git pull` 后，如果 `server/package.json` 的依赖有变化，重新 `pnpm install`；然后在 DSH 里把该 bundle 关闭再开启（或重启 DSH）以重新加载 patch 和新的服务端代码。
+- 更新：`git pull` 后在 `server/` 重新执行 `npm ci`；然后在 DSH 里把该 bundle 关闭再开启（或重启 DSH）以重新加载 patch 和新的服务端代码。
 - 卸载：`plugin_manager remove_bundle target=@local/dsh-browser-mcp`（或插件界面里移除）。卸载不会删除仓库里的 `state/` 和 `output/`，需要的话手动删除。
 
 ---
@@ -214,9 +224,16 @@ dsh-browser-mcp/
 **改进**
 
 - 版本号统一为 `1.2.0`：服务端 `package.json` 为唯一来源，`ping` 动态读取；bundle `package.json` 声明 `engines.dsh`。
-- 新增 `server/src/net-guard.js`（纯 Node 内置模块）与 10 个自动化测试（`npm test`，含真实无头浏览器的请求守卫集成测试）。
+- 新增 `server/src/net-guard.js`（纯 Node 内置模块）与自动化测试（当前共 12 个，`npm test`，含真实无头浏览器的请求守卫集成测试）。
 - `npm run smoke` 现在会验证"硬关闭客户端 → 重启服务 → Cookie 仍在"的完整回归路径，并在结束后清理测试产生的状态/截图。
 - 清理仓库中的个人内容：移除含个人路径的旧文档、含真实 Cookie 的状态文件与截图；重写本 README；新增 MIT LICENSE、`.gitignore`。
+
+**首次公开发布前的整理**
+
+- 依赖统一用 npm 锁定：提交 `server/package-lock.json`，移除 pnpm lockfile；每台机器 `npm ci` 重装依赖。
+- 浏览器探测按平台生成候选，补全 macOS 用户级安装、Linux Edge stable / Snap / `/opt/google/chrome`；显式路径、自动探测和 Playwright 回退都只接受实际存在的文件，避免把未下载的默认路径当成可用浏览器。
+- `check-js-expr.mjs` 改为在临时目录模拟 profile 安装，并核对解析结果确实是本仓库的启动文件、工作目录和配置；无需先污染本机 profile。
+- 删除本地旧备份、测试登录态、个人记忆文件与重复的旧 ZIP；它们从未进入 Git 历史，也未上传。
 
 ---
 
@@ -224,10 +241,11 @@ dsh-browser-mcp/
 
 ```bash
 cd server
-npm test                       # 10 个测试：URL 守卫 / 文件名与状态名 / 请求守卫集成（需要本机有 Chrome/Edge，否则跳过）
+npm ci                         # 按 lockfile 安装依赖
+npm test                       # 12 个测试：URL 守卫 / 文件名与状态名 / 跨平台浏览器探测 / 请求守卫集成（需要本机有 Chrome/Edge，否则跳过）
 npm run selfcheck              # 启动服务、列工具、ping、status
 npm run smoke                  # 真浏览器 + 持久化回归（需要网络访问 example.com）
-node scripts/check-js-expr.mjs # 校验 cordis.patch.yml 中的 !!js 表达式能解析到正确路径
+node scripts/check-js-expr.mjs # 用临时 profile 校验 cordis.patch.yml 的 !!js 表达式解析到本仓库真实文件
 ```
 
 修改 `bundle/cordis-browser-mcp/cordis.patch.yml` 或 `server/` 代码后，在 DSH 里把 bundle 关闭再开启（或重启 DSH）即可加载新版本；用 `mcp__browser__ping` 的 `version` 字段确认生效。
