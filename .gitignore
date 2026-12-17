@@ -10,3 +10,14 @@ server/output/
 *.log
 .DS_Store
 Thumbs.db
+
+# Private material moved in from the old workspace root (git repo layout):
+# backup of pre-rewrite bundle config/docs and old test cookies, screenshots and captures.
+.dsh-browser-mcp-private-backup/
+
+# Local memsearch memory (personal notes, may contain sensitive content).
+.memsearch/
+
+# Release archives / build output
+dist/
+*.zip
